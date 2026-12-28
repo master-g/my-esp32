@@ -1,6 +1,6 @@
-# CLAUDE.md
+# esp32
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for coding agents working in this repository; Claude Code reads it through the `@AGENTS.md` import in `CLAUDE.md`.
 
 ## Project Overview
 
@@ -83,10 +83,16 @@ Looking at the real device (all of these work while the agent is running; they a
 - `protocol.error` and the serial line-overflow guard are unrelated to approvals and stay load-bearing — do not revert them
 - Lock order: LVGL lock → service mutex. No service task may call LVGL directly
 
-
 ## 技术栈
 - 固件: C + ESP-IDF 6.0，目标 `esp32s3`；UI 用 LVGL 9；运行时 FreeRTOS。依赖见 `src/main/idf_component.yml`。
 - 宿主代理 `tools/esp32dash/`: Rust edition 2024。hook 通过本机 HTTP（`127.0.0.1:37125`）把事件交给代理，代理通过 USB 串口的 JSON 行协议驱动设备。
+
+## 导航
+
+- 固件应用在 `src/apps/`，服务与板级支持在 `src/components/`，入口在 `src/main/`；宿主代理在 `tools/esp32dash/`。
+- 协议说明看 `protocol/README.md`，两端测试共用 `protocol/fixtures/` 的样例帧；术语看 `GLOSSARY.md`；待处理交互的设计决定看 `docs/adr/`。
+- 板子资料看 `docs/hardware/`，环境搭建看 `docs/guides/`。`docs/plan.md`、`docs/plans/`、`docs/reports/` 和 `openspec/` 是历史资料，部分描述的是已删除的结构，以代码为准。
+- 搜索时排除 `managed_components/`、`third_party/`、`build*/` 和各处 `generated/`。
 
 ## 代码风格
 - C: `.clang-format`，由 pre-commit 的 clang-format hook 强制（`make fmt`）。
@@ -104,8 +110,6 @@ Looking at the real device (all of these work while the agent is running; they a
 
 ## 工作流与陷阱
 
-<!-- 每条写做法 + 原因。需用户确认才能做的操作（推送、开 PR、跑付费 CI、改生产配置）；慢命令把输出重定向到文件再选读，不用管道过滤；按改动范围选构建 / 测试变体；检出过旧先同步；踩过的坑及其原因。 -->
-
 - 推送、合并、开 PR 等用户发话；本地提交、烧录、`cargo install`、重启 launchd 服务可以直接做。原因：仓库公开，用户要自己把关对外可见的动作。
 - 改了界面就在真机上看一眼：`esp32dash chibi test ...` 摆出状态，`esp32dash device screenshot --out x.png` 截图。原因：固件没有 UI 测试，布局问题只有屏幕上看得出来。
 - `[emotion]` 保持关闭，也不要建议把提示词发给第三方模型接口。原因：用户不希望自己的提示词被其他供应商看到。
@@ -116,15 +120,19 @@ Looking at the real device (all of these work while the agent is running; they a
 
 ## 项目记忆 (回写约定)
 
-跨会话的持久信息记录在 [PROJECT_MEMORY.md](./PROJECT_MEMORY.md)，只写代码、Git 和文档推导不出的内容。
+跨会话的持久信息以 [PROJECT_MEMORY.md](./PROJECT_MEMORY.md) 为索引，条目分主题放在 `memory/*.md`，只写代码、Git 和文档推导不出的内容。开工前读 PROJECT_MEMORY.md，再读索引里与任务相关的主题文件；`memory/general.md` 每次都读。
 
 收尾顺序：验证 → 回写记忆 → 提交 → 推送。回写与本次改动进同一个提交；不提交的任务在结束前回写。
 
 回写是提炼，不是记录：
 
-- 「上次会话」「下次运行」整节改写成一块（分支、验证命令与实际结果、停在何处；接下来做什么），旧块直接删，历史由 Git 保存。
-- 本次确认的决策追加到「已验证的事实」，走不通的路径及原因追加到「失败尝试」；每条一行，写结论、原因和来源或适用范围。能从 `git log`、代码或计划文档 30 秒内推出来的（commit SHA、进度状态、计划内容）不写，只留一行指向证据目录。
+- PROJECT_MEMORY.md 的「上次会话」「下次运行」整节改写成一块（分支、验证命令与实际结果、停在何处；接下来做什么），旧块直接删，历史由 Git 保存。
+- 条目写进它所属的主题文件，跨主题的进 `memory/general.md`：确认的决策追加到「已验证的事实」，走不通的路径及原因追加到「失败尝试」；每条一行，写结论、原因和来源或适用范围。能从 `git log`、代码或计划文档 30 秒内推出来的（commit SHA、进度状态、计划内容）不写，只留一行指向证据目录。
+- 证据写仓库内路径，临时目录里的先搬进仓库。结论依赖某处代码或文档时，可在条目里加 `〔核对：<路径> 含 "<文本>"〕`，那处变了门禁会提醒。
 - 同主题已有条目就改写它，不追加；结论被推翻就删旧条。写不进两行的长期知识搬进 docs/ 后只留一行指针；反复出现或每次会话都要先知道的陷阱，晋升到本文件「工作流与陷阱」后从记忆里删掉。
-- 结束前核对门槛：全文 ≤ 24 KB，单行 ≤ 300 字符，改写节各一块。装了 bootstrap-claude 技能的会话用它的 `scripts/memory.py check` 校验，`compact` 只压改写节；追加节条目由人合并或搬出，脚本不自动删。
+- 每条从主题文件消失的条目，在「上次会话」里写一行 `移出：<条目开头> → <去向>`。去向是文件路径（可带「节名」）、`并入 <现存条目的开头>` 或 `作废（原因）`；同主题的改写和主题文件之间的移动不用写。
+- 结束前核对门槛：PROJECT_MEMORY.md 和每个主题文件各 ≤ 8 KB，合计 ≤ 48 KB，单行 ≤ 300 字符，改写节各一块。超限时先晋升规则，再搬出、合并，最后作废已过期的条目。装了 bootstrap-agents 技能的会话用它的 `scripts/memory.py check PROJECT_MEMORY.md` 校验；条目由人处理，脚本不自动删。
 
-<!-- bootstrap-claude convention v3 -->
+<!-- bootstrap-agents convention v6 -->
+
+本仓库是公开的：记忆里不写具体的 Wi-Fi 名称、地址、令牌等个人信息。
